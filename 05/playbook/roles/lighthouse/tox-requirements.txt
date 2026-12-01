@@ -1,0 +1,8 @@
+molecule>=3.4,<3.6
+molecule-podman>=1.0,<1.1
+ansible-compat<2.0
+selinux
+lxml
+molecule
+molecule_podman
+jmespath

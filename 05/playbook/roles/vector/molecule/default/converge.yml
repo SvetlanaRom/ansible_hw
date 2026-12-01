@@ -1,0 +1,84 @@
+---
+# Purpose: bring the instance to the desired state by running the role under test.
+# Molecule calls this playbook with `molecule converge`.
+- name: Converge
+  hosts: all
+  become: true
+  gather_facts: false # Disable if your role does not rely on facts
+
+  pre_tasks:
+    - name: Install Python, GPG and systemctl replacement
+      ansible.builtin.raw: >
+        DEBIAN_FRONTEND=noninteractive apt-get update &&
+        DEBIAN_FRONTEND=noninteractive apt-get install -y python3 python3-pip gnupg dirmngr ca-certificates curl &&
+        PIP_BREAK_SYSTEM_PACKAGES=1 pip3 install docker-systemctl-replacement &&
+        cp /usr/local/bin/systemctl3.py /usr/bin/systemctl
+      changed_when: false
+
+    - name: Gather facts after Python is available
+      ansible.builtin.setup:
+
+    - name: Load default variables from vector role
+      ansible.builtin.include_vars:
+        file: "{{ playbook_dir }}/../../defaults/main.yml"
+    
+    - name: Create systemd unit for clickhouse-server in container
+      ansible.builtin.copy:
+        dest: /etc/systemd/system/clickhouse-server.service
+        mode: "0644"
+        content: |
+          [Unit]
+          Description=ClickHouse Server
+          After=network.target
+
+          [Service]
+          Type=simple
+          User=clickhouse
+          Group=clickhouse
+          ExecStart=/usr/bin/clickhouse-server --config=/etc/clickhouse-server/config.xml --pid-file=/run/clickhouse-server/clickhouse-server.pid
+          Restart=always
+
+          [Install]
+          WantedBy=multi-user.target
+
+    - name: Reload systemd daemon
+      ansible.builtin.systemd:
+        daemon_reload: true
+
+  tasks:
+    - name: Install ClickHouse first
+      ansible.builtin.include_role:
+        name: clickhouse
+      vars:
+        clickhouse_http_port: "{{ clickhouse_port }}"
+        clickhouse_dbs_custom: 
+          - name: "{{ clickhouse_db }}"
+        clickhouse_listen_host:
+          - "0.0.0.0"
+        clickhouse_version: "22.8.5.29"
+      tags:
+        - install
+        - config
+
+    - name: Create table
+      ansible.builtin.command: >
+        clickhouse-client -q 'CREATE TABLE {{ clickhouse_db }}.{{ clickhouse_table }} (
+          timestamp DateTime64(3),
+          host String,
+          appname String,
+          procid String,
+          facility String,
+          severity String,
+          message String
+        ) ENGINE = MergeTree() ORDER BY timestamp;'
+      register: create_table
+      failed_when: create_table.rc != 0 and create_table.rc != 57
+      changed_when: create_table.rc == 0
+
+
+    - name: Test role vector
+      ansible.builtin.include_role:
+        name: vector
+      vars:
+        clickhouse_host_ip: "{{ ansible_default_ipv4.address }}"
+

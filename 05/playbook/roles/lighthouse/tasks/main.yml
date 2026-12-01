@@ -1,0 +1,37 @@
+# SPDX-License-Identifier: MIT-0
+---
+# tasks file for lighthouse-role
+- name: Get lighthouse files
+  become: true
+  ansible.builtin.file:
+    path: /var/www/lighthouse
+    state: directory
+    owner: www-data
+    group: www-data
+    mode: '0755'
+
+- name: Pack local lighthouse files into archive
+  become: false
+  delegate_to: localhost
+  ansible.builtin.command: >
+    tar -czf /tmp/lighthouse_files.tar.gz -C "{{ role_path }}/{{ lighthouse_configs_dir }}" .
+  changed_when: false
+
+- name: Extract lighthouse files to target directory
+  become: true
+  ansible.builtin.unarchive:
+    src: /tmp/lighthouse_files.tar.gz
+    dest: /var/www/lighthouse/
+    owner: www-data
+    group: www-data
+  changed_when: false
+
+- name: Configure nginx for lighthouse
+  become: true
+  ansible.builtin.template:
+    src: "{{ lighthouse_nginx_conf_template }}"
+    dest: /etc/nginx/conf.d/lighthouse.conf
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Start nginx service
