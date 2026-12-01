@@ -1,0 +1,17 @@
+---
+# Purpose: assert that the instance really ended up in the expected state.
+# Molecule calls this playbook with `molecule verify`.
+- name: Verify
+  hosts: all
+  become: true
+  tasks:
+    - name: Check Vector version output
+      ansible.builtin.command: vector --version
+      register: vector_version
+      changed_when: false
+
+    - name: Assert Vector version is returned
+      ansible.builtin.assert:
+        that:
+          - vector_version.rc == 0
+          - vector_version.stdout | length > 0

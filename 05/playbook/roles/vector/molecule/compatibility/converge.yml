@@ -1,0 +1,28 @@
+---
+# Purpose: bring the instance to the desired state by running the role under test.
+# Molecule calls this playbook with `molecule converge`.
+- name: Converge
+  hosts: all
+  become: true
+  gather_facts: false # Disable if your role does not rely on facts
+
+  pre_tasks:
+    - name: Install Python and systemctl replacement
+      ansible.builtin.raw: >
+        DEBIAN_FRONTEND=noninteractive apt-get update &&
+        DEBIAN_FRONTEND=noninteractive apt-get install -y python3 python3-pip &&
+        PIP_BREAK_SYSTEM_PACKAGES=1 pip3 install docker-systemctl-replacement &&
+        cp /usr/local/bin/systemctl3.py /usr/bin/systemctl
+      changed_when: false
+
+    - name: Gather facts after Python is available
+      ansible.builtin.setup:
+
+  tasks:
+    - name: Test role vector
+      ansible.builtin.include_role:
+        name: vector
+      vars:
+        clickhouse_host_ip: "127.0.0.1"
+        vector_clickhouse_healthcheck: false
+

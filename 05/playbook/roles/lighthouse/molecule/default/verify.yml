@@ -1,0 +1,34 @@
+---
+# Purpose: assert that the instance really ended up in the expected state.
+# Molecule calls this playbook with `molecule verify`.
+- name: Verify
+  hosts: all
+  become: true
+  tasks:
+    - name: Check nginx service status
+      ansible.builtin.command: systemctl is-active nginx
+      register: nginx_service_status
+      changed_when: false
+      failed_when: false
+
+    - name: Assert nginx service is active and running
+      ansible.builtin.assert:
+        that:
+          - nginx_service_status.rc == 0
+          - nginx_service_status.stdout == "active"
+        fail_msg: "Служба nginx не запущена! Статус: {{ nginx_service_status.stdout }}"
+        success_msg: "Служба nginx активна и работает!"
+
+    - name: Check Lighthouse web UI via Nginx
+      ansible.builtin.uri:
+        url: "http://127.0.0.1:8080/"
+        return_content: true
+      register: lighthouse_ui
+
+    - name: Assert Lighthouse web interface is served properly
+      ansible.builtin.assert:
+        that:
+          - lighthouse_ui.status == 200
+          - lighthouse_ui.content | length > 0
+        fail_msg: "Веб-интерфейс Lighthouse недоступен через Nginx на порту 8080!"
+        success_msg: "Веб-интерфейс Lighthouse успешно открывается по HTTP!"

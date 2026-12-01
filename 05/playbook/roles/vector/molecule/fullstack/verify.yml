@@ -1,0 +1,91 @@
+---
+# Purpose: assert that the instance really ended up in the expected state.
+# Molecule calls this playbook with `molecule verify`.
+- name: Verify
+  hosts: all
+  become: true
+  vars:
+    clickhouse_db: "logs"
+    clickhouse_table: "demo_syslog"
+    clickhouse_port: 8123
+
+  tasks:
+    - name: Check Vector version output
+      ansible.builtin.command: vector --version
+      register: vector_version
+      changed_when: false
+      failed_when: false
+
+    - name: Assert Vector version is returned
+      ansible.builtin.assert:
+        that:
+          - vector_version.rc == 0
+          - vector_version.stdout | length > 0
+        fail_msg: "Не удалось получить версию Vector! Вывод: {{ vector_version.stderr }}"
+        success_msg: "Версия Vector успешно получена: {{ vector_version.stdout }}"
+
+    - name: Check services status (vector, clickhouse-server, nginx)
+      ansible.builtin.command: "systemctl is-active {{ item }}"
+      loop:
+        - vector
+        - clickhouse-server
+        - nginx
+      register: services_status
+      changed_when: false
+      failed_when: false
+
+    - name: Assert all required services are active
+      ansible.builtin.assert:
+        that:
+          - item.rc == 0
+          - item.stdout == "active"
+        fail_msg: "Служба {{ item.item }} не запущена! Статус: {{ item.stdout }}"
+        success_msg: "Служба {{ item.item }} активна и работает!"
+      loop: "{{ services_status.results }}"
+      loop_control:
+        label: "{{ item.item }}"
+
+    - name: Check ClickHouse HTTP ping
+      ansible.builtin.uri:
+        url: "http://127.0.0.1:{{ clickhouse_port }}/ping"
+        return_content: true
+      register: ch_ping
+
+    - name: Assert ClickHouse responds to HTTP ping
+      ansible.builtin.assert:
+        that:
+          - ch_ping.status == 200
+          - "'Ok.' in ch_ping.content"
+        fail_msg: "ClickHouse не отвечает по HTTP на порту {{ clickhouse_port }}!"
+
+    - name: Wait a few seconds for Vector to ship demo logs to ClickHouse
+      ansible.builtin.pause:
+        seconds: 4
+
+    - name: Query row count in ClickHouse target table
+      ansible.builtin.command: >
+        clickhouse-client -q "SELECT count() FROM {{ clickhouse_db }}.{{ clickhouse_table }}"
+      register: ch_row_count
+      changed_when: false
+
+    - name: Assert Vector is actively writing logs into ClickHouse
+      ansible.builtin.assert:
+        that:
+          - ch_row_count.rc == 0
+          - (ch_row_count.stdout | int) > 0
+        fail_msg: "Таблица {{ clickhouse_db }}.{{ clickhouse_table }} пуста! Vector не доставляет логи в ClickHouse."
+        success_msg: "Интеграция Vector -> ClickHouse работает! Записей в таблице: {{ ch_row_count.stdout }}"
+
+    - name: Check Lighthouse web UI via Nginx
+      ansible.builtin.uri:
+        url: "http://127.0.0.1:8080/"
+        return_content: true
+      register: lighthouse_ui
+
+    - name: Assert Lighthouse web interface is served properly
+      ansible.builtin.assert:
+        that:
+          - lighthouse_ui.status == 200
+          - lighthouse_ui.content | length > 0
+        fail_msg: "Веб-интерфейс Lighthouse недоступен через Nginx на порту 8080!"
+        success_msg: "Веб-интерфейс Lighthouse успешно открывается по HTTP!"
