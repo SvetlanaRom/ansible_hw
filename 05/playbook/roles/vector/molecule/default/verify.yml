@@ -19,12 +19,6 @@
         fail_msg: "Не удалось получить версию Vector! Вывод: {{ vector_version.stderr }}"
         success_msg: "Версия Vector успешно получена: {{ vector_version.stdout }}"
 
-    - name: Check Vector service status
-      ansible.builtin.command: systemctl is-active vector
-      register: vector_service_status
-      changed_when: false
-      failed_when: false
-
     - name: Assert Vector service is active and running
       ansible.builtin.assert:
         that:
