@@ -1,0 +1,18 @@
+namespace: my_own_namespace
+name: yandex_cloud_elk
+version: 1.0.0
+readme: README.md
+authors:
+  - SvetaRom
+description: Collection with custom module and role for creating text files
+license:
+  - GPL-3.0-or-later
+license_file: ''
+tags:
+  - file
+  - custom
+  - netology
+dependencies: {}
+repository: https://github.com/SvetlanaRom/my_own_collection.git
+build_ignore:
+  - '*.tar.gz'

@@ -1,0 +1,9 @@
+---
+  - name: Test my module
+    hosts: localhost
+
+    tasks:
+      - name: Create a new file
+        my_own_module:
+          path: /tmp/testfile.txt
+          content: "Hello, world!"
